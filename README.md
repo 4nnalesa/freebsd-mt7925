@@ -1,0 +1,50 @@
+# FreeBSD MT7925（PCIe 实验补丁）
+
+在 FreeBSD 16.0-CURRENT/amd64 上启用 MediaTek MT7925（`14c3:7925`）。这里保存的是相对指定 FreeBSD 版本的补丁，不包含完整源码、固件或无线网络配置。部分补丁仍在评审中，不是官方支持声明。
+
+## 复现
+
+在仓库根目录用 `/bin/sh` 执行。需要本地 `/usr/src` 包含指定提交；没有该提交时先从 FreeBSD 官方仓库获取。用独立 worktree 和对象目录，不在运行中的系统上安装内核。
+
+```sh
+set -eu
+repo=$PWD
+base=a4d7550177677ad6ca6b3213656e9efd2b616c39
+work=$(mktemp -d /var/tmp/mt7925.XXXXXXXX)
+git -C /usr/src worktree add --detach "$work/src" "$base"
+cd "$work/src"
+for p in "$repo"/patches/*.patch; do
+    git apply --index --whitespace=error "$p"
+done
+git diff --cached --check
+test "$(git write-tree)" = 40e23f91b94a98944ff71ec01ed4e93ebc6898f6
+
+# 测试配置：GENERIC 去掉 std.debug，保留 KDB 和调试符号。
+awk '$1 == "include" && $2 == "\"std.debug\"" {next}
+     $1 == "ident" {sub(/GENERIC/, "GENERIC-NOSTDDEBUG")} {print}' \
+    sys/amd64/conf/GENERIC > sys/amd64/conf/GENERIC-NOSTDDEBUG
+export MAKEOBJDIRPREFIX="$work/obj"
+mkdir -p "$MAKEOBJDIRPREFIX" "$work/stage/boot"
+make -j$(sysctl -n hw.ncpu) buildkernel KERNCONF=GENERIC-NOSTDDEBUG
+make installkernel KERNCONF=GENERIC-NOSTDDEBUG DESTDIR="$work/stage" -DNO_ROOT
+printf 'Kernel and modules: %s/stage/boot/kernel\n' "$work"
+```
+
+在测试机中使用同一次构建的内核和模块。补丁涉及 LinuxKPI 和 net80211 数据结构，不要单独把 `.ko` 混装到其他内核。安装与 MT7925 匹配的固件后，在根文件系统可用时运行 `kldload if_mt7925`，用 `sysctl net.wlan.devices` 查设备名。
+
+## 补丁来源与范围
+
+1. `01-dumbbell-linuxkpi.patch`：合入 [dumbbell 的 drm-related-linuxkpi-changes](https://github.com/dumbbell/freebsd-src/commit/886a1217d0ce92a70811449ac99164e5b39d9c07) 后相对 [FreeBSD main](https://github.com/freebsd/freebsd-src/commit/a4d7550177677ad6ca6b3213656e9efd2b616c39) 的差异。不需要再次合并该分支。
+2. `02-freebsd-reviews.patch`：下列 FreeBSD review 的集成结果。D62551、D62552、D62553 已在基线中。
+   - bz：[D58320](https://reviews.freebsd.org/D58320)、[D58498](https://reviews.freebsd.org/D58498)、[D62330](https://reviews.freebsd.org/D62330)（LinuxKPI page）；[D58499](https://reviews.freebsd.org/D58499)（接入构建，保留 MT7925 等子模块，不采用原稿只启用 MT7921 的限制）。
+   - siri_racha.ca：[D61985](https://reviews.freebsd.org/D61985)、[D61986](https://reviews.freebsd.org/D61986)（IDR）。ashafer：[D60874](https://reviews.freebsd.org/D60874)（STA 添加顺序）。
+   - marc_bowtie.nl：[D62658](https://reviews.freebsd.org/D62658)、[D62660](https://reviews.freebsd.org/D62660)、[D62662](https://reviews.freebsd.org/D62662)、[D62663](https://reviews.freebsd.org/D62663)、[D62664](https://reviews.freebsd.org/D62664)（硬件扫描、BSS 切换、扫描缓存和关联失败通知）。
+   - kevans：[D62753](https://reviews.freebsd.org/D62753)（取消延迟任务）。
+3. `03-mt7925-wcid.patch`：移植 Linux [0fff5b5e2786](https://github.com/torvalds/linux/commit/0fff5b5e2786a4fed7c67087bbaa44ff4a2e200d)（Sean Wang）和 [20b126920a25](https://github.com/torvalds/linux/commit/20b126920a259df4d7dcae19fcfe2c57a74d6b2e)（Jiajia Liu）的初始化修复。本地修正完整 STA 拆除时的重复清理：内嵌 WCID 由 `__mt76_sta_remove()` 释放，其他链路和单独删除链路仍由驱动处理。不再依赖 [D55393](https://reviews.freebsd.org/D55393) 的全局 IDR 临时保护。
+
+## 2026-12-20 测试
+
+- bhyve，2 vCPU、3 GiB，PCIe 真卡直通，`wifi-firmware-mt76-kmod-mt7925-20260410`。测试内核源码提交 `9af7781f8675`，未在宿主机安装。
+- 能加载两份固件、注册 `mt79250`、创建 `wlan0`。修复前能连接，但断开时 `idr_remove` 和 `idr_get_next` 触发了临时保护。
+- 修复后：5 GHz 信道 157，802.11ac，WPA2-PSK/CCMP；收到 DHCPACK。首次连接和两次断开重连后，网关 ping 分别为 10/10、5/5、5/5。最后销毁接口并正常关机，未见 IDR 报错或 panic。
+- 仅验证短时单链路连接。未验证 Wi-Fi 7/MLO、休眠恢复、长时间负载、其他硬件或 DRM 模块兼容性。补丁沿用对应上游文件的许可。

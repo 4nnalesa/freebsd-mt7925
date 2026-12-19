@@ -1,0 +1,1572 @@
+diff --git a/sys/compat/linuxkpi/common/include/asm/byteorder.h b/sys/compat/linuxkpi/common/include/asm/byteorder.h
+index ad7a923ca14374dc8031cb7609d72e2f1d6b447e..e3280fc7a08a7d78822b728feedf8ff9b6116765 100644
+--- a/sys/compat/linuxkpi/common/include/asm/byteorder.h
++++ b/sys/compat/linuxkpi/common/include/asm/byteorder.h
+@@ -33,6 +33,8 @@
+ #include <sys/endian.h>
+ #include <asm/types.h>
+ 
++#include <linux/swab.h>
++
+ #if BYTE_ORDER == LITTLE_ENDIAN
+ #define	__LITTLE_ENDIAN
+ #else
+diff --git a/sys/compat/linuxkpi/common/include/kunit/visibility.h b/sys/compat/linuxkpi/common/include/kunit/visibility.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae40bc6577d403dd929354014555cfcb3ed9a05c
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/kunit/visibility.h
+@@ -0,0 +1,12 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_KUNIT_VISIBILITY_H_
++#define	_LINUXKPI_KUNIT_VISIBILITY_H_
++
++#define EXPORT_SYMBOL_IF_KUNIT(name)
++
++#endif /* _LINUXKPI_KUNIT_VISIBILITY_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/bits.h b/sys/compat/linuxkpi/common/include/linux/bits.h
+index f5e688cdb7c0632c74cf0c49e08d4a621b7aa644..eaac3c1c086839c76a368588bca77cb6d62bceda 100644
+--- a/sys/compat/linuxkpi/common/include/linux/bits.h
++++ b/sys/compat/linuxkpi/common/include/linux/bits.h
+@@ -13,4 +13,18 @@
+ #define	GENMASK(h, l)		(((~0UL) >> (BITS_PER_LONG - (h) - 1)) & ((~0UL) << (l)))
+ #define	GENMASK_ULL(h, l)	(((~0ULL) >> (BITS_PER_LONG_LONG - (h) - 1)) & ((~0ULL) << (l)))
+ 
++#define	GENMASK_TYPE(type, h, l)	((type)(GENMASK_ULL(h, l)))
++
++#define	GENMASK_U8(h, l)	GENMASK_TYPE(u8, h, l)
++#define	GENMASK_U16(h, l)	GENMASK_TYPE(u16, h, l)
++#define	GENMASK_U32(h, l)	GENMASK_TYPE(u32, h, l)
++#define	GENMASK_U64(h, l)	GENMASK_TYPE(u64, h, l)
++
++#define	BIT_TYPE(type, nr)	((type)(BIT_ULL(nr)))
++
++#define	BIT_U8(nr)		BIT_TYPE(u8, nr)
++#define	BIT_U16(nr)		BIT_TYPE(u16, nr)
++#define	BIT_U32(nr)		BIT_TYPE(u32, nr)
++#define	BIT_U64(nr)		BIT_TYPE(u64, nr)
++
+ #endif /* _LINUXKPI_LINUX_BITS_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/compiler.h b/sys/compat/linuxkpi/common/include/linux/compiler.h
+index cf9494a455534c65b48663e3e2aba0819b7177a9..6b16b52e58a38d39408caf3a4e6c93e4120ad0d5 100644
+--- a/sys/compat/linuxkpi/common/include/linux/compiler.h
++++ b/sys/compat/linuxkpi/common/include/linux/compiler.h
+@@ -97,6 +97,8 @@
+ #define	__struct_size(_s)	__builtin_object_size(_s, 0)
+ #endif
+ 
++#define	OPTIMIZER_HIDE_VAR(var)		__asm__ ("" : "=r" (var) : "0" (var))
++
+ #define	____UNIQUE_ID(name, num)	__UNIQUE_ID_##name##_##num
+ #define	___UNIQUE_ID(name, num)		____UNIQUE_ID(name, num)
+ #define	__UNIQUE_ID(name)		___UNIQUE_ID(name, __COUNTER__)
+diff --git a/sys/compat/linuxkpi/common/include/linux/completion.h b/sys/compat/linuxkpi/common/include/linux/completion.h
+index 9f8bebb4cf82491fea0bc239a566c57f9525a771..db79a63b8f6a22c1473615511f5fd2bbe42b20a1 100644
+--- a/sys/compat/linuxkpi/common/include/linux/completion.h
++++ b/sys/compat/linuxkpi/common/include/linux/completion.h
+@@ -35,29 +35,6 @@ struct completion {
+ 	unsigned int done;
+ };
+ 
+-#define	INIT_COMPLETION(c) \
+-	((c).done = 0)
+-#define	init_completion(c) \
+-	do { (c)->done = 0; } while (0)
+-#define	reinit_completion(c) \
+-	do { (c)->done = 0; } while (0)
+-#define	complete(c)				\
+-	linux_complete_common((c), 0)
+-#define	complete_all(c)				\
+-	linux_complete_common((c), 1)
+-#define	wait_for_completion(c)			\
+-	linux_wait_for_common((c), 0)
+-#define	wait_for_completion_interruptible(c)	\
+-	linux_wait_for_common((c), 1)
+-#define	wait_for_completion_timeout(c, timeout)	\
+-	linux_wait_for_timeout_common((c), (timeout), 0)
+-#define	wait_for_completion_interruptible_timeout(c, timeout)	\
+-	linux_wait_for_timeout_common((c), (timeout), 1)
+-#define	try_wait_for_completion(c) \
+-	linux_try_wait_for_completion(c)
+-#define	completion_done(c) \
+-	linux_completion_done(c)
+-
+ extern void linux_complete_common(struct completion *, int);
+ extern int linux_wait_for_common(struct completion *, int);
+ extern unsigned long linux_wait_for_timeout_common(struct completion *,
+@@ -65,4 +42,67 @@ extern unsigned long linux_wait_for_timeout_common(struct completion *,
+ extern int linux_try_wait_for_completion(struct completion *);
+ extern int linux_completion_done(struct completion *);
+ 
++#define	INIT_COMPLETION(c) \
++	((c).done = 0)
++
++static inline void
++init_completion(struct completion *c)
++{
++	c->done = 0;
++}
++
++static inline void
++reinit_completion(struct completion *c)
++{
++	c->done = 0;
++}
++
++static inline void
++complete(struct completion *c)
++{
++	linux_complete_common(c, 0);
++}
++
++static inline void
++complete_all(struct completion *c)
++{
++	linux_complete_common(c, 1);
++}
++
++static inline int
++wait_for_completion(struct completion *c)
++{
++	return (linux_wait_for_common(c, 0));
++}
++
++static inline int
++wait_for_completion_interruptible(struct completion *c)
++{
++	return (linux_wait_for_common(c, 1));
++}
++
++static inline unsigned long
++wait_for_completion_timeout(struct completion *c, unsigned long timeout)
++{
++	return (linux_wait_for_timeout_common(c, timeout, 0));
++}
++
++static inline unsigned long
++wait_for_completion_interruptible_timeout(struct completion *c, unsigned long timeout)
++{
++	return (linux_wait_for_timeout_common(c, timeout, 1));
++}
++
++static inline int
++try_wait_for_completion(struct completion *c)
++{
++	return (linux_try_wait_for_completion(c));
++}
++
++static inline int
++completion_done(struct completion *c)
++{
++	return (linux_completion_done(c));
++}
++
+ #endif					/* _LINUXKPI_LINUX_COMPLETION_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/device.h b/sys/compat/linuxkpi/common/include/linux/device.h
+index ba15d0a2050980eb7e0028775a5082faf91a6944..92f9645ec8b19a23a53b5093cc10323c038ee241 100644
+--- a/sys/compat/linuxkpi/common/include/linux/device.h
++++ b/sys/compat/linuxkpi/common/include/linux/device.h
+@@ -48,6 +48,7 @@
+ #include <linux/overflow.h>
+ #include <linux/ratelimit.h>	/* via linux/dev_printk.h */
+ #include <linux/fwnode.h>
++#include <linux/device/bus.h>
+ #include <linux/device/devres.h>
+ #include <asm/atomic.h>
+ 
+@@ -441,12 +442,10 @@ device_add(struct device *dev)
+ 		if (dev->devt == 0)
+ 			dev->devt = makedev(0, device_get_unit(dev->bsddev));
+ 	}
+-
+-	/*
+-	 * Do not change:
+-	 * the specific location is used by IB user space tools (PR298485).
+-	 */
+-	kobject_add(&dev->kobj, &dev->class->kobj, dev_name(dev));
++	if (dev->parent != NULL)
++		kobject_add(&dev->kobj, &dev->parent->kobj, dev_name(dev));
++	else
++		kobject_add(&dev->kobj, &dev->class->kobj, dev_name(dev));
+ 
+ 	if (dev->groups)
+ 		return (sysfs_create_groups(&dev->kobj, dev->groups));
+@@ -622,6 +621,12 @@ device_iommu_mapped(struct device *dev __unused)
+ 	return (false);
+ }
+ 
++int linuxkpi_device_for_each_child(struct device *parent, void *data,
++    device_iter_t fn);
++#define	device_for_each_child(parent, data, fn)	\
++	linuxkpi_device_for_each_child((parent), (data), (fn))
++
++
+ #define	dev_pm_set_driver_flags(dev, flags) do { \
+ } while (0)
+ 
+diff --git a/sys/compat/linuxkpi/common/include/linux/device/bus.h b/sys/compat/linuxkpi/common/include/linux/device/bus.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef88762bbd5cd02a1729dd2a6e54ce2acd751b62
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/device/bus.h
+@@ -0,0 +1,12 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_LINUX_DEVICE_BUS_H_
++#define	_LINUXKPI_LINUX_DEVICE_BUS_H_
++
++typedef int (*device_iter_t)(struct device *dev, void *data);
++
++#endif /* _LINUXKPI_LINUX_DEVICE_BUS_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/fs.h b/sys/compat/linuxkpi/common/include/linux/fs.h
+index 2cfa31a4e3253c56adbf7eef0584352b12a3b5c6..30aee89ab787f9f29120334606ff5ce868fbc25f 100644
+--- a/sys/compat/linuxkpi/common/include/linux/fs.h
++++ b/sys/compat/linuxkpi/common/include/linux/fs.h
+@@ -347,12 +347,15 @@ file_inode(const struct linux_file *file)
+ }
+ 
+ static inline int
+-call_mmap(struct linux_file *file, struct vm_area_struct *vma)
++vfs_mmap(struct linux_file *file, struct vm_area_struct *vma)
+ {
+ 
+ 	return (file->f_op->mmap(file, vma));
+ }
+ 
++/* Before Linux 6.17, vfs_mmap() was named call_mmap(). */
++#define	call_mmap(file, vma)	vfs_mmap(file, vma)
++
+ static inline void
+ i_size_write(struct inode *inode, loff_t i_size)
+ {
+diff --git a/sys/compat/linuxkpi/common/include/linux/gpio/machine.h b/sys/compat/linuxkpi/common/include/linux/gpio/machine.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7020603a806e035a93ea8e2ad0c3ba6d9684e6b
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/gpio/machine.h
+@@ -0,0 +1,59 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_LINUX_GPIO_MACHINE_H_
++#define	_LINUXKPI_LINUX_GPIO_MACHINE_H_
++
++#include <linux/types.h>
++#include <linux/kernel.h> /* For pr_debug(). */
++
++enum gpio_lookup_flags {
++	GPIO_ACTIVE_HIGH		= (0 << 0),
++	GPIO_ACTIVE_LOW			= (1 << 0),
++	GPIO_OPEN_DRAIN			= (1 << 1),
++	GPIO_OPEN_SOURCE		= (1 << 2),
++	GPIO_PERSISTENT			= (0 << 3),
++	GPIO_TRANSITORY			= (1 << 3),
++	GPIO_PULL_UP			= (1 << 4),
++	GPIO_PULL_DOWN			= (1 << 5),
++	GPIO_PULL_DISABLE		= (1 << 6),
++
++	GPIO_LOOKUP_FLAGS_DEFAULT	= GPIO_ACTIVE_HIGH | GPIO_PERSISTENT,
++};
++
++struct gpiod_lookup {
++	const char	*key;
++	uint16_t	 chip_hwnum;
++	const char	*con_id;
++	unsigned int	idx;
++	unsigned long	flags;
++};
++
++struct gpiod_lookup_table {
++	struct list_head	 list;
++	const char		*dev_id;
++	struct gpiod_lookup	 table[];
++};
++
++#define	GPIO_LOOKUP_IDX(_key, _chip_hwnum, _con_id, _idx, _flags)	\
++	(struct gpiod_lookup) {						\
++		.key = _key,						\
++		.chip_hwnum = _chip_hwnum,				\
++		.con_id = _con_id,					\
++		.idx = _idx,						\
++		.flags = _flags,					\
++	}
++
++#define	GPIO_LOOKUP(_key, _chip_hwnum, _con_id, _flags) \
++	GPIO_LOOKUP_IDX(_key, _chip_hwnum, _con_id, 0, _flags)
++
++static inline void
++gpiod_add_lookup_table(struct gpiod_lookup_table *table __unused)
++{
++	pr_debug("%s: TODO\n", __func__);
++}
++
++#endif /* _LINUXKPI_LINUX_GPIO_MACHINE_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/hashtable.h b/sys/compat/linuxkpi/common/include/linux/hashtable.h
+index 55755c354959edccb81a73b5e3d02be67c0d4e1b..a1714449e674da381797950e6c5b0182d5b82a48 100644
+--- a/sys/compat/linuxkpi/common/include/linux/hashtable.h
++++ b/sys/compat/linuxkpi/common/include/linux/hashtable.h
+@@ -38,24 +38,14 @@
+ #include <linux/rcupdate.h>
+ #include <linux/rculist.h>
+ 
+-#include <ck_queue.h>
+-
+-struct lkpi_hash_entry {
+-	CK_LIST_ENTRY(lkpi_hash_entry) entry;
+-};
+-
+-struct lkpi_hash_head {
+-	CK_LIST_HEAD(, lkpi_hash_entry) head;
+-};
+-
+ #define	DEFINE_HASHTABLE(name, bits) \
+-	struct lkpi_hash_head name[1UL << (bits)]
++	struct hlist_head name[1UL << (bits)]
+ 
+ #define	DEFINE_READ_MOSTLY_HASHTABLE(name, bits) \
+-	struct lkpi_hash_head name[1UL << (bits)] __read_mostly
++	struct hlist_head name[1UL << (bits)] __read_mostly
+ 
+ #define	DECLARE_HASHTABLE(name, bits) \
+-	struct lkpi_hash_head name[1UL << (bits)]
++	struct hlist_head name[1UL << (bits)]
+ 
+ #define	HASH_SIZE(name) ARRAY_SIZE(name)
+ #define	HASH_BITS(name) ilog2(HASH_SIZE(name))
+@@ -64,12 +54,12 @@ struct lkpi_hash_head {
+ 	hash_long(__VA_ARGS__)
+ 
+ static inline void
+-__hash_init(struct lkpi_hash_head *ht, unsigned long size)
++__hash_init(struct hlist_head *ht, unsigned long size)
+ {
+ 	unsigned long x;
+ 
+ 	for (x = 0; x != size; x++)
+-		CK_LIST_INIT(&ht[x].head);
++		INIT_HLIST_HEAD(&ht[x]);
+ }
+ 
+ #define	hash_init(ht) \
+@@ -86,29 +76,28 @@ __hash_node_type_assert(struct hlist_node *node)
+ 	 * table node entries. The purpose of this function is simply
+ 	 * to check the type of the passed argument.
+ 	 */
+-	CTASSERT(sizeof(struct lkpi_hash_entry) == sizeof(*node));
++	CTASSERT(sizeof(struct hlist_node) == sizeof(*node));
+ }
+ 
+-#define	hash_add_rcu(ht, node, key) do {				\
+-	struct lkpi_hash_head *__head = &(ht)[hash_min(key, HASH_BITS(ht))]; \
+-	__hash_node_type_assert(node); \
+-	CK_LIST_INSERT_HEAD(&__head->head, \
+-	    (struct lkpi_hash_entry *)(node), entry); \
++#define	hash_add_rcu(ht, node, key) do {					\
++	struct hlist_head *__head = &(ht)[hash_min(key, HASH_BITS(ht))];	\
++	__hash_node_type_assert(node);						\
++	hlist_add_head((struct hlist_node *)(node), __head);			\
+ } while (0)
+ 
+ static inline bool
+ hash_hashed(struct hlist_node *node)
+ {
+-	return (((struct lkpi_hash_entry *)node)->entry.cle_prev != NULL);
++	return (((struct hlist_node *)node)->pprev != NULL);
+ }
+ 
+ static inline bool
+-__hash_empty(struct lkpi_hash_head *ht, unsigned long size)
++__hash_empty(struct hlist_head *ht, unsigned long size)
+ {
+ 	unsigned long x;
+ 
+ 	for (x = 0; x != size; x++) {
+-		if (!CK_LIST_EMPTY(&ht[x].head))
++		if (!hlist_empty(&ht[x]))
+ 			return (false);
+ 	}
+ 	return (true);
+@@ -123,43 +112,21 @@ __hash_empty(struct lkpi_hash_head *ht, unsigned long size)
+ static inline void
+ hash_del_rcu(struct hlist_node *node)
+ {
+-	CK_LIST_REMOVE((struct lkpi_hash_entry *)node, entry);
+-	memset(node, 0, sizeof(*node));
++	hlist_del_init((struct hlist_node *)node);
+ }
+ 
+-#define	__hash_first(ht, type, member) ({ \
+-	const struct lkpi_hash_entry *__first = CK_LIST_FIRST(&(ht)->head); \
+-	__hash_node_type_assert(&((type *)0)->member); \
+-	(__first != NULL ? container_of((const void *)__first, type, member) : NULL); \
+-})
+-
+-#define	__hash_next(obj, type, member) ({ \
+-	const struct lkpi_hash_entry *__next = \
+-	    CK_LIST_NEXT((struct lkpi_hash_entry *)&(obj)->member, entry); \
+-	__hash_node_type_assert(&(obj)->member); \
+-	(__next != NULL ? container_of((const void *)__next, type, member) : NULL); \
+-})
+-
+ #define	hash_for_each(...) \
+ 	hash_for_each_rcu(__VA_ARGS__)
+ 
+ #define	hash_for_each_rcu(name, bkt, obj, member) \
+ 	for ((bkt) = 0, (obj) = NULL; (obj) == NULL && \
+ 	       (bkt) != HASH_SIZE(name); (bkt)++) \
+-		for ((obj) = __hash_first(&(name)[bkt], \
+-			__typeof(*(obj)), member); \
+-		     (obj) != NULL; \
+-		     (obj) = __hash_next(obj, \
+-			__typeof(*(obj)), member))
++		hlist_for_each_entry(obj, &(name)[bkt], member)
+ 
+ #define	hash_for_each_safe(name, bkt, tmp, obj, member) \
+ 	for ((bkt) = 0, (obj) = NULL; (obj) == NULL && \
+ 	       (bkt) != HASH_SIZE(name); (bkt)++) \
+-		for ((obj) = __hash_first(&(name)[bkt], \
+-			__typeof(*(obj)), member); \
+-		     (obj) != NULL && ((tmp) = &__hash_next(obj, \
+-			__typeof(*(obj)), member)->member, 1); \
+-		     (obj) = container_of(tmp, __typeof(*(obj)), member))
++		hlist_for_each_entry_safe(obj, tmp, &(name)[bkt], member)
+ 
+ #define	hash_for_each_possible(...) \
+ 	hash_for_each_possible_rcu(__VA_ARGS__)
+@@ -168,16 +135,9 @@ hash_del_rcu(struct hlist_node *node)
+ 	hash_for_each_possible_rcu(__VA_ARGS__)
+ 
+ #define	hash_for_each_possible_rcu(name, obj, member, key) \
+-	for ((obj) = __hash_first(&(name)[hash_min(key, HASH_BITS(name))], \
+-		__typeof(*(obj)), member); \
+-	     (obj) != NULL; \
+-	     (obj) = __hash_next(obj, __typeof(*(obj)), member))
++	hlist_for_each_entry(obj, &(name)[hash_min(key, HASH_BITS(name))], member)
+ 
+ #define	hash_for_each_possible_safe(name, obj, tmp, member, key) \
+-	for ((obj) = __hash_first(&(name)[hash_min(key, HASH_BITS(name))], \
+-		__typeof(*(obj)), member); \
+-	     (obj) != NULL && ((tmp) = &__hash_next(obj, \
+-		__typeof(*(obj)), member)->member, 1); \
+-	     (obj) = container_of(tmp, __typeof(*(obj)), member))
++	hlist_for_each_entry_safe(obj, tmp, &(name)[hash_min(key, HASH_BITS(name))], member)
+ 
+ #endif					/* _LINUXKPI_LINUX_HASHTABLE_H */
+diff --git a/sys/compat/linuxkpi/common/include/linux/highmem.h b/sys/compat/linuxkpi/common/include/linux/highmem.h
+index b704e77b6c2f43b971424f6401cf684e2e8ecc2c..978153208c23a28129ba5ddd847b027128970d49 100644
+--- a/sys/compat/linuxkpi/common/include/linux/highmem.h
++++ b/sys/compat/linuxkpi/common/include/linux/highmem.h
+@@ -119,6 +119,16 @@ kmap_local_page_prot(struct page *page, pgprot_t prot)
+ 	return (kmap_atomic_prot(page, prot));
+ }
+ 
++static inline void *
++kmap_local_page_try_from_panic(struct page *page)
++{
++	if (!PageHighMem(page))
++		return (kmap(page));
++	else
++		return (NULL);
++}
++
++
+ static inline void
+ kunmap(struct page *page)
+ {
+diff --git a/sys/compat/linuxkpi/common/include/linux/int_log.h b/sys/compat/linuxkpi/common/include/linux/int_log.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae064b7d6bc25afec0ba80cb7f8ec3c07208b357
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/int_log.h
+@@ -0,0 +1,27 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_LINUX_INT_LOG_H_
++#define	_LINUXKPI_LINUX_INT_LOG_H_
++
++static inline unsigned int
++intlog10(uint32_t value)
++{
++	unsigned int log;
++
++	if (value == 0)
++		return (0);
++
++	for (log = 1; value; value /= 10, ++log)
++		continue;
++
++	log--;
++
++	/* The result is shifted left by 24 bits on Linux. */
++	return (log << 24);
++}
++
++#endif /* _LINUXKPI_LINUX_INT_LOG_H__ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/kernel.h b/sys/compat/linuxkpi/common/include/linux/kernel.h
+index c0398c667359d15c1cf57eaea861ede43a59bde5..1e4747877a23e50ee6997adf3b841e2e422e6ca7 100644
+--- a/sys/compat/linuxkpi/common/include/linux/kernel.h
++++ b/sys/compat/linuxkpi/common/include/linux/kernel.h
+@@ -145,11 +145,6 @@ extern int linuxkpi_warn_dump_stack;
+ extern void linux_dump_stack(void);
+ #define	dump_stack()		linux_dump_stack()
+ 
+-struct va_format {
+-	const char *fmt;
+-	va_list *va;
+-};
+-
+ static inline int
+ vscnprintf(char *buf, size_t size, const char *fmt, va_list args)
+ {
+@@ -185,11 +180,18 @@ extern int linuxkpi_debug;
+ 		if (linuxkpi_debug)				\
+ 			log(LOG_DEBUG, fmt, ##__VA_ARGS__);	\
+ 	} while (0)
++#define pr_debug_once(fmt, ...)					\
++	do {							\
++		if (linuxkpi_debug)				\
++			log_once(LOG_DEBUG, fmt, ##__VA_ARGS__);\
++	} while (0)
+ #define pr_devel(fmt, ...) \
+ 	log(LOG_DEBUG, pr_fmt(fmt), ##__VA_ARGS__)
+ #else
+ #define pr_debug(fmt, ...) \
+ 	({ if (0) log(LOG_DEBUG, fmt, ##__VA_ARGS__); 0; })
++#define pr_debug_once(fmt, ...) \
++	({ if (0) log_once(LOG_DEBUG, fmt, ##__VA_ARGS__); 0; })
+ #define pr_devel(fmt, ...) \
+ 	({ if (0) log(LOG_DEBUG, pr_fmt(fmt), ##__VA_ARGS__); 0; })
+ #endif
+diff --git a/sys/compat/linuxkpi/common/include/linux/math.h b/sys/compat/linuxkpi/common/include/linux/math.h
+index 777d989c041ff46ac6864d990aaf47c8aaf9a86f..d57f39451a42c206d75539553eb5801c24161e7b 100644
+--- a/sys/compat/linuxkpi/common/include/linux/math.h
++++ b/sys/compat/linuxkpi/common/include/linux/math.h
+@@ -64,6 +64,20 @@
+ })
+ #endif
+ 
++static inline uint64_t
++int_pow(uint64_t base, unsigned int exp)
++{
++	uint64_t result;
++
++	result = 1;
++	while (exp) {
++		result *= base;
++		exp--;
++	}
++
++	return (result);
++}
++
+ unsigned long linuxkpi_int_sqrt(unsigned long val);
+ #define	int_sqrt(x)	linuxkpi_int_sqrt(x)
+ 
+diff --git a/sys/compat/linuxkpi/common/include/linux/math64.h b/sys/compat/linuxkpi/common/include/linux/math64.h
+index e35aae67fa270cf3bcf9b26726bf92ee2d435177..1b1d1e88ffad2295545d7f527589faed68c0c139 100644
+--- a/sys/compat/linuxkpi/common/include/linux/math64.h
++++ b/sys/compat/linuxkpi/common/include/linux/math64.h
+@@ -98,12 +98,24 @@ div_u64_round_up(uint64_t dividend, uint32_t divisor)
+ 	return ((dividend + divisor - 1) / divisor);
+ }
+ 
++static inline uint64_t
++div_u64_round_closest(uint64_t dividend, uint32_t divisor)
++{
++	return ((dividend + divisor - 1) / divisor + divisor / 2);
++}
++
+ static inline uint64_t
+ div64_u64_round_up(uint64_t dividend, uint64_t divisor)
+ {
+ 	return ((dividend + divisor - 1) / divisor);
+ }
+ 
++static inline uint64_t
++div64_u64_round_closest(uint64_t dividend, uint64_t divisor)
++{
++	return ((dividend + divisor - 1) / divisor + divisor / 2);
++}
++
+ static inline uint64_t
+ roundup_u64(uint64_t x1, uint32_t x2)
+ {
+@@ -116,6 +128,12 @@ roundup_u64(uint64_t x1, uint32_t x2)
+ #define	DIV64_U64_ROUND_UP(...) \
+ 	div64_u64_round_up(__VA_ARGS__)
+ 
++#define	DIV_U64_ROUND_CLOSEST(...) \
++	div_u64_round_closest(__VA_ARGS__)
++
++#define	DIV64_U64_ROUND_CLOSEST(...) \
++	div64_u64_round_closest(__VA_ARGS__)
++
+ static inline uint64_t
+ mul_u64_u32_div(uint64_t x, uint32_t y, uint32_t div)
+ {
+diff --git a/sys/compat/linuxkpi/common/include/linux/media-bus-format.h b/sys/compat/linuxkpi/common/include/linux/media-bus-format.h
+index 1e1954d45409c6a0d37e073f2153f828862ddc33..1231d736f3c3df0b05efa3aad0e94714635ae6a2 100644
+--- a/sys/compat/linuxkpi/common/include/linux/media-bus-format.h
++++ b/sys/compat/linuxkpi/common/include/linux/media-bus-format.h
+@@ -3,6 +3,142 @@
+ #ifndef _LINUXKPI_LINUX_MEDIA_BUS_FORMAT_H_
+ #define _LINUXKPI_LINUX_MEDIA_BUS_FORMAT_H_
+ 
+-#define MEDIA_BUS_FMT_FIXED 1
++#define	MEDIA_BUS_FMT_FIXED 1
++
++#define	MEDIA_BUS_FMT_RGB444_1X12		0x1016
++#define	MEDIA_BUS_FMT_RGB444_2X8_PADHI_BE	0x1001
++#define	MEDIA_BUS_FMT_RGB444_2X8_PADHI_LE	0x1002
++#define	MEDIA_BUS_FMT_RGB555_2X8_PADHI_BE	0x1003
++#define	MEDIA_BUS_FMT_RGB555_2X8_PADHI_LE	0x1004
++#define	MEDIA_BUS_FMT_RGB565_1X16		0x1017
++#define	MEDIA_BUS_FMT_BGR565_2X8_BE		0x1005
++#define	MEDIA_BUS_FMT_BGR565_2X8_LE		0x1006
++#define	MEDIA_BUS_FMT_RGB565_2X8_BE		0x1007
++#define	MEDIA_BUS_FMT_RGB565_2X8_LE		0x1008
++#define	MEDIA_BUS_FMT_RGB666_1X18		0x1009
++#define	MEDIA_BUS_FMT_RGB666_2X9_BE		0x1025
++#define	MEDIA_BUS_FMT_BGR666_1X18		0x1023
++#define	MEDIA_BUS_FMT_RBG888_1X24		0x100e
++#define	MEDIA_BUS_FMT_RGB666_1X24_CPADHI	0x1015
++#define	MEDIA_BUS_FMT_BGR666_1X24_CPADHI	0x1024
++#define	MEDIA_BUS_FMT_RGB565_1X24_CPADHI	0x1022
++#define	MEDIA_BUS_FMT_RGB666_1X7X3_SPWG		0x1010
++#define	MEDIA_BUS_FMT_BGR888_1X24		0x1013
++#define	MEDIA_BUS_FMT_BGR888_3X8		0x101b
++#define	MEDIA_BUS_FMT_GBR888_1X24		0x1014
++#define	MEDIA_BUS_FMT_RGB888_1X24		0x100a
++#define	MEDIA_BUS_FMT_RGB888_2X12_BE		0x100b
++#define	MEDIA_BUS_FMT_RGB888_2X12_LE		0x100c
++#define	MEDIA_BUS_FMT_RGB888_3X8		0x101c
++#define	MEDIA_BUS_FMT_RGB888_3X8_DELTA		0x101d
++#define	MEDIA_BUS_FMT_RGB888_1X7X4_SPWG		0x1011
++#define	MEDIA_BUS_FMT_RGB888_1X7X4_JEIDA	0x1012
++#define	MEDIA_BUS_FMT_RGB666_1X30_CPADLO	0x101e
++#define	MEDIA_BUS_FMT_RGB888_1X30_CPADLO	0x101f
++#define	MEDIA_BUS_FMT_ARGB8888_1X32		0x100d
++#define	MEDIA_BUS_FMT_RGB888_1X32_PADHI		0x100f
++#define	MEDIA_BUS_FMT_RGB101010_1X30		0x1018
++#define	MEDIA_BUS_FMT_RGB101010_1X7X5_SPWG	0x1026
++#define	MEDIA_BUS_FMT_RGB101010_1X7X5_JEIDA	0x1027
++#define	MEDIA_BUS_FMT_RGB666_1X36_CPADLO	0x1020
++#define	MEDIA_BUS_FMT_RGB888_1X36_CPADLO	0x1021
++#define	MEDIA_BUS_FMT_RGB121212_1X36		0x1019
++#define	MEDIA_BUS_FMT_RGB161616_1X48		0x101a
++
++#define	MEDIA_BUS_FMT_Y8_1X8			0x2001
++#define	MEDIA_BUS_FMT_UV8_1X8			0x2015
++#define	MEDIA_BUS_FMT_UYVY8_1_5X8		0x2002
++#define	MEDIA_BUS_FMT_VYUY8_1_5X8		0x2003
++#define	MEDIA_BUS_FMT_YUYV8_1_5X8		0x2004
++#define	MEDIA_BUS_FMT_YVYU8_1_5X8		0x2005
++#define	MEDIA_BUS_FMT_UYVY8_2X8			0x2006
++#define	MEDIA_BUS_FMT_VYUY8_2X8			0x2007
++#define	MEDIA_BUS_FMT_YUYV8_2X8			0x2008
++#define	MEDIA_BUS_FMT_YVYU8_2X8			0x2009
++#define	MEDIA_BUS_FMT_Y10_1X10			0x200a
++#define	MEDIA_BUS_FMT_Y10_2X8_PADHI_LE		0x202c
++#define	MEDIA_BUS_FMT_UYVY10_2X10		0x2018
++#define	MEDIA_BUS_FMT_VYUY10_2X10		0x2019
++#define	MEDIA_BUS_FMT_YUYV10_2X10		0x200b
++#define	MEDIA_BUS_FMT_YVYU10_2X10		0x200c
++#define	MEDIA_BUS_FMT_Y12_1X12			0x2013
++#define	MEDIA_BUS_FMT_UYVY12_2X12		0x201c
++#define	MEDIA_BUS_FMT_VYUY12_2X12		0x201d
++#define	MEDIA_BUS_FMT_YUYV12_2X12		0x201e
++#define	MEDIA_BUS_FMT_YVYU12_2X12		0x201f
++#define	MEDIA_BUS_FMT_Y14_1X14			0x202d
++#define	MEDIA_BUS_FMT_Y16_1X16			0x202e
++#define	MEDIA_BUS_FMT_UYVY8_1X16		0x200f
++#define	MEDIA_BUS_FMT_VYUY8_1X16		0x2010
++#define	MEDIA_BUS_FMT_YUYV8_1X16		0x2011
++#define	MEDIA_BUS_FMT_YVYU8_1X16		0x2012
++#define	MEDIA_BUS_FMT_YDYUYDYV8_1X16		0x2014
++#define	MEDIA_BUS_FMT_UYVY10_1X20		0x201a
++#define	MEDIA_BUS_FMT_VYUY10_1X20		0x201b
++#define	MEDIA_BUS_FMT_YUYV10_1X20		0x200d
++#define	MEDIA_BUS_FMT_YVYU10_1X20		0x200e
++#define	MEDIA_BUS_FMT_VUY8_1X24			0x2024
++#define	MEDIA_BUS_FMT_YUV8_1X24			0x2025
++#define	MEDIA_BUS_FMT_UYYVYY8_0_5X24		0x2026
++#define	MEDIA_BUS_FMT_UYVY12_1X24		0x2020
++#define	MEDIA_BUS_FMT_VYUY12_1X24		0x2021
++#define	MEDIA_BUS_FMT_YUYV12_1X24		0x2022
++#define	MEDIA_BUS_FMT_YVYU12_1X24		0x2023
++#define	MEDIA_BUS_FMT_YUV10_1X30		0x2016
++#define	MEDIA_BUS_FMT_UYYVYY10_0_5X30		0x2027
++#define	MEDIA_BUS_FMT_AYUV8_1X32		0x2017
++#define	MEDIA_BUS_FMT_UYYVYY12_0_5X36		0x2028
++#define	MEDIA_BUS_FMT_YUV12_1X36		0x2029
++#define	MEDIA_BUS_FMT_YUV16_1X48		0x202a
++#define	MEDIA_BUS_FMT_UYYVYY16_0_5X48		0x202b
++
++#define	MEDIA_BUS_FMT_SBGGR8_1X8		0x3001
++#define	MEDIA_BUS_FMT_SGBRG8_1X8		0x3013
++#define	MEDIA_BUS_FMT_SGRBG8_1X8		0x3002
++#define	MEDIA_BUS_FMT_SRGGB8_1X8		0x3014
++#define	MEDIA_BUS_FMT_SBGGR10_ALAW8_1X8		0x3015
++#define	MEDIA_BUS_FMT_SGBRG10_ALAW8_1X8		0x3016
++#define	MEDIA_BUS_FMT_SGRBG10_ALAW8_1X8		0x3017
++#define	MEDIA_BUS_FMT_SRGGB10_ALAW8_1X8		0x3018
++#define	MEDIA_BUS_FMT_SBGGR10_DPCM8_1X8		0x300b
++#define	MEDIA_BUS_FMT_SGBRG10_DPCM8_1X8		0x300c
++#define	MEDIA_BUS_FMT_SGRBG10_DPCM8_1X8		0x3009
++#define	MEDIA_BUS_FMT_SRGGB10_DPCM8_1X8		0x300d
++#define	MEDIA_BUS_FMT_SBGGR10_2X8_PADHI_BE	0x3003
++#define	MEDIA_BUS_FMT_SBGGR10_2X8_PADHI_LE	0x3004
++#define	MEDIA_BUS_FMT_SBGGR10_2X8_PADLO_BE	0x3005
++#define	MEDIA_BUS_FMT_SBGGR10_2X8_PADLO_LE	0x3006
++#define	MEDIA_BUS_FMT_SBGGR10_1X10		0x3007
++#define	MEDIA_BUS_FMT_SGBRG10_1X10		0x300e
++#define	MEDIA_BUS_FMT_SGRBG10_1X10		0x300a
++#define	MEDIA_BUS_FMT_SRGGB10_1X10		0x300f
++#define	MEDIA_BUS_FMT_SBGGR12_1X12		0x3008
++#define	MEDIA_BUS_FMT_SGBRG12_1X12		0x3010
++#define	MEDIA_BUS_FMT_SGRBG12_1X12		0x3011
++#define	MEDIA_BUS_FMT_SRGGB12_1X12		0x3012
++#define	MEDIA_BUS_FMT_SBGGR14_1X14		0x3019
++#define	MEDIA_BUS_FMT_SGBRG14_1X14		0x301a
++#define	MEDIA_BUS_FMT_SGRBG14_1X14		0x301b
++#define	MEDIA_BUS_FMT_SRGGB14_1X14		0x301c
++#define	MEDIA_BUS_FMT_SBGGR16_1X16		0x301d
++#define	MEDIA_BUS_FMT_SGBRG16_1X16		0x301e
++#define	MEDIA_BUS_FMT_SGRBG16_1X16		0x301f
++#define	MEDIA_BUS_FMT_SRGGB16_1X16		0x3020
++
++#define	MEDIA_BUS_FMT_JPEG_1X8			0x4001
++
++#define	MEDIA_BUS_FMT_S5C_UYVY_JPEG_1X8		0x5001
++
++#define	MEDIA_BUS_FMT_AHSV8888_1X32		0x6001
++
++#define	MEDIA_BUS_FMT_METADATA_FIXED		0x7001
++
++#define	MEDIA_BUS_FMT_META_8			0x8001
++#define	MEDIA_BUS_FMT_META_10			0x8002
++#define	MEDIA_BUS_FMT_META_12			0x8003
++#define	MEDIA_BUS_FMT_META_14			0x8004
++#define	MEDIA_BUS_FMT_META_16			0x8005
++#define	MEDIA_BUS_FMT_META_20			0x8006
++#define	MEDIA_BUS_FMT_META_24			0x8007
+ 
+ #endif	/* _LINUXKPI_LINUX_MEDIA_BUS_FORMAT_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/mm.h b/sys/compat/linuxkpi/common/include/linux/mm.h
+index 3fa0e32d966e191469226fd1c48b0e1d2576651f..9831a2a7f36f988f46cccdf4e0619f410c5b8f88 100644
+--- a/sys/compat/linuxkpi/common/include/linux/mm.h
++++ b/sys/compat/linuxkpi/common/include/linux/mm.h
+@@ -485,4 +485,14 @@ folio_address(const struct folio *folio)
+ 	return (page_address(&folio->page));
+ }
+ 
++static inline bool
++folio_mapped(struct folio *folio)
++{
++#ifdef PAGE_IS_LKPI_PAGE
++	return (pmap_page_is_mapped(folio->page.vm_page));
++#else
++	return (pmap_page_is_mapped(&folio->page));
++#endif
++}
++
+ #endif					/* _LINUXKPI_LINUX_MM_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/of.h b/sys/compat/linuxkpi/common/include/linux/of.h
+index fb4554a8ddbc8c06ca6716aa3be32d444b2df85a..9cfc1d17e1a4df866679c7c42fac847324dcd634 100644
+--- a/sys/compat/linuxkpi/common/include/linux/of.h
++++ b/sys/compat/linuxkpi/common/include/linux/of.h
+@@ -28,6 +28,13 @@
+ #ifndef _LINUXKPI_LINUX_OF_H
+ #define	_LINUXKPI_LINUX_OF_H
+ 
++#include <linux/types.h>
++#include <linux/bitops.h>
++#include <linux/cleanup.h>
++#include <linux/errno.h>
+ #include <linux/kobject.h>
++#include <linux/mod_devicetable.h>
++#include <linux/property.h>
++#include <linux/list.h>
+ 
+ #endif
+diff --git a/sys/compat/linuxkpi/common/include/linux/pagemap.h b/sys/compat/linuxkpi/common/include/linux/pagemap.h
+index c2d228dc9a98010a58b0485836fe4a971b2483a3..1911ccbe2e125bf2a108458693fffbd0a9a9fe9b 100644
+--- a/sys/compat/linuxkpi/common/include/linux/pagemap.h
++++ b/sys/compat/linuxkpi/common/include/linux/pagemap.h
+@@ -41,6 +41,26 @@ folio_file_page(struct folio *folio, pgoff_t index)
+ 	return (folio_page(folio, index & (folio_nr_pages(folio) - 1)));
+ }
+ 
++static inline void
++folio_lock(struct folio *folio)
++{
++#ifdef PAGE_IS_LKPI_PAGE
++	vm_page_busy_acquire(folio->page.vm_page, 0);
++#else
++	vm_page_busy_acquire(&folio->page, 0);
++#endif
++}
++
++static inline void
++folio_unlock(struct folio *folio)
++{
++#ifdef PAGE_IS_LKPI_PAGE
++	vm_page_xunbusy(folio->page.vm_page);
++#else
++	vm_page_xunbusy(&folio->page);
++#endif
++}
++
+ #define	invalidate_mapping_pages(...) \
+   linux_invalidate_mapping_pages(__VA_ARGS__)
+ 
+diff --git a/sys/compat/linuxkpi/common/include/linux/platform_device.h b/sys/compat/linuxkpi/common/include/linux/platform_device.h
+index dba79f5936ccc371b463d4d6e0e85dbfe5d76ffe..18c69e691a8614cc53f65f956c7592b63d6f961d 100644
+--- a/sys/compat/linuxkpi/common/include/linux/platform_device.h
++++ b/sys/compat/linuxkpi/common/include/linux/platform_device.h
+@@ -31,11 +31,15 @@
+ #include <linux/kernel.h>
+ #include <linux/device.h>
+ 
++struct mfd_cell;
++
+ struct platform_device {
+ 	const char			*name;
+ 	int				id;
+ 	bool				id_auto;
+ 	struct device			dev;
++
++	struct mfd_cell			*mfd_cell;
+ };
+ 
+ struct platform_driver {
+diff --git a/sys/compat/linuxkpi/common/include/linux/pm_domain.h b/sys/compat/linuxkpi/common/include/linux/pm_domain.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..690793f34be73870ba42719a6593aca72784b082
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/pm_domain.h
+@@ -0,0 +1,164 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_LINUX_PM_DOMAIN_H_
++#define	_LINUXKPI_LINUX_PM_DOMAIN_H_
++
++#include <linux/device.h>
++#include <linux/ktime.h>
++#include <linux/mutex.h>
++#include <linux/pm.h>
++#include <linux/err.h>
++#include <linux/of.h>
++#include <linux/notifier.h>
++#include <linux/spinlock.h>
++#include <linux/time64.h>
++
++struct dev_power_governor {
++};
++
++struct generic_pm_domain {
++	struct device	dev;
++	const char	*name;
++
++	int (*power_off)(struct generic_pm_domain *domain);
++	int (*power_on)(struct generic_pm_domain *domain);
++	int (*set_performance_state)(struct generic_pm_domain *genpd,
++				     unsigned int state);
++
++};
++
++#ifdef CONFIG_PM_GENERIC_DOMAINS
++#else
++static inline struct generic_pm_domain_data *
++dev_gpd_data(struct device *dev)
++{
++	return (ERR_PTR(-ENOSYS));
++}
++
++static inline int
++pm_genpd_add_device(struct generic_pm_domain *genpd, struct device *dev)
++{
++	return (-ENOSYS);
++}
++
++static inline int
++pm_genpd_remove_device(struct device *dev)
++{
++	return (-ENOSYS);
++}
++
++static inline int
++pm_genpd_add_subdomain(struct generic_pm_domain *genpd,
++    struct generic_pm_domain *subdomain)
++{
++	return (-ENOSYS);
++}
++
++static inline int
++pm_genpd_remove_subdomain(struct generic_pm_domain *genpd,
++    struct generic_pm_domain *subdomain)
++{
++	return (-ENOSYS);
++}
++
++static inline int
++pm_genpd_init(struct generic_pm_domain *genpd,
++    struct dev_power_governor *gov, bool is_off)
++{
++	return (-ENOSYS);
++}
++
++static inline int
++pm_genpd_remove(struct generic_pm_domain *genpd)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline void
++pm_genpd_inc_rejected(struct generic_pm_domain *genpd, unsigned int state_idx)
++{
++}
++
++static inline struct device *
++dev_to_genpd_dev(struct device *dev)
++{
++	return (ERR_PTR(-EOPNOTSUPP));
++}
++
++static inline int
++dev_pm_genpd_set_performance_state(struct device *dev, unsigned int state)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline int
++dev_pm_genpd_add_notifier(struct device *dev, struct notifier_block *nb)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline int
++dev_pm_genpd_remove_notifier(struct device *dev)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline void
++dev_pm_genpd_set_next_wakeup(struct device *dev, ktime_t next)
++{
++}
++
++static inline ktime_t
++dev_pm_genpd_get_next_hrtimer(struct device *dev)
++{
++	return (KTIME_MAX);
++}
++
++static inline void
++dev_pm_genpd_synced_poweroff(struct device *dev)
++{
++}
++
++static inline int
++dev_pm_genpd_set_hwmode(struct device *dev, bool enable)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline bool
++dev_pm_genpd_get_hwmode(struct device *dev)
++{
++	return (false);
++}
++
++static inline int
++dev_pm_genpd_rpm_always_on(struct device *dev, bool on)
++{
++	return (-EOPNOTSUPP);
++}
++
++static inline bool
++dev_pm_genpd_is_on(struct device *dev)
++{
++	return (false);
++}
++
++#define	simple_qos_governor		(*(struct dev_power_governor *)(NULL))
++#define	pm_domain_always_on_gov		(*(struct dev_power_governor *)(NULL))
++
++static inline void
++dev_pm_genpd_suspend(struct device *dev)
++{
++}
++
++static inline void
++dev_pm_genpd_resume(struct device *dev)
++{
++}
++#endif /* CONFIG_PM_GENERIC_DOMAINS */
++
++#endif /* _LINUXKPI_LINUX_PM_DOMAIN_H__ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/property.h b/sys/compat/linuxkpi/common/include/linux/property.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f32ab11ceb6fa38d3ad1d5ca0f935fbf3897161
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/property.h
+@@ -0,0 +1,27 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#ifndef	_LINUXKPI_LINUX_PROPERTY_H_
++#define	_LINUXKPI_LINUX_PROPERTY_H_
++
++#include <linux/args.h>
++#include <linux/array_size.h>
++#include <linux/bits.h>
++#include <linux/cleanup.h>
++#include <linux/fwnode.h>
++#include <linux/stddef.h>
++#include <linux/types.h>
++#include <linux/util_macros.h>
++
++struct device;
++
++static inline struct fwnode_handle *
++dev_fwnode(struct device *dev)
++{
++	return (NULL);
++}
++
++#endif /* _LINUXKPI_LINUX_PROPERTY_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/ratelimit.h b/sys/compat/linuxkpi/common/include/linux/ratelimit.h
+index fdef57c7882de720e7c423a49cfa535fb173e681..40b5dda4ad23b9431fe6eb816fb996010ce0c8a3 100644
+--- a/sys/compat/linuxkpi/common/include/linux/ratelimit.h
++++ b/sys/compat/linuxkpi/common/include/linux/ratelimit.h
+@@ -21,4 +21,9 @@ struct ratelimit_state {
+ 	unlikely(__ret_warn_on);			\
+ })
+ 
++static inline void
++ratelimit_state_reset_interval(struct ratelimit_state *rs __unused, int interval_init __unused)
++{
++}
++
+ #endif
+diff --git a/sys/compat/linuxkpi/common/include/linux/shmem_fs.h b/sys/compat/linuxkpi/common/include/linux/shmem_fs.h
+index 1e49d8c734931d2d8507ec49144ac1e609a18424..b4cd1fe1cfecb7bbae3d9f37fb99e12676af43e5 100644
+--- a/sys/compat/linuxkpi/common/include/linux/shmem_fs.h
++++ b/sys/compat/linuxkpi/common/include/linux/shmem_fs.h
+@@ -69,4 +69,10 @@ shmem_read_folio_gfp(vm_object_t obj, int pindex, gfp_t gfp)
+ 	return (page_folio(page));
+ }
+ 
++static inline struct folio *
++shmem_read_folio(vm_object_t obj, int pindex)
++{
++	return (shmem_read_folio_gfp(obj, pindex, 0));
++}
++
+ #endif /* _LINUXKPI_LINUX_SHMEM_FS_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/string_choices.h b/sys/compat/linuxkpi/common/include/linux/string_choices.h
+index db540d3e7d408730ab9be23d57059a3be6c086b7..1b67fff52bd5629d2cb906f392bc5e76b90bb431 100644
+--- a/sys/compat/linuxkpi/common/include/linux/string_choices.h
++++ b/sys/compat/linuxkpi/common/include/linux/string_choices.h
+@@ -56,6 +56,14 @@ str_enable_disable(bool value)
+ 
+ #define	str_disable_enable(_v)		str_enable_disable(!(_v))
+ 
++static inline const char *
++str_true_false(bool value)
++{
++	return (value ? "true" : "false");
++}
++
++#define	str_false_true(_v)		str_true_false(!(_v))
++
+ static inline const char *
+ str_read_write(bool value)
+ {
+diff --git a/sys/compat/linuxkpi/common/include/linux/suspend.h b/sys/compat/linuxkpi/common/include/linux/suspend.h
+index b5447a28aebba8f9ba9179dea97bfe83877acaed..1916e576439bf4a1dbe7bf06e0ff01d95302e13a 100644
+--- a/sys/compat/linuxkpi/common/include/linux/suspend.h
++++ b/sys/compat/linuxkpi/common/include/linux/suspend.h
+@@ -51,4 +51,10 @@ unregister_pm_notifier(struct notifier_block *nb)
+ 	return (0);
+ }
+ 
++static inline bool
++pm_hibernate_is_recovering(void)
++{
++	return (false);
++}
++
+ #endif	/* _LINUXKPI_LINUX_SUSPEND_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/swab.h b/sys/compat/linuxkpi/common/include/linux/swab.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..015d3ce2589644886cd2f1b30356ac5a03e76a3d
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/include/linux/swab.h
+@@ -0,0 +1,18 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2010 Isilon Systems, Inc.
++ * Copyright (c) 2010 iX Systems, Inc.
++ * Copyright (c) 2010 Panasas, Inc.
++ * Copyright (c) 2013, 2014 Mellanox Technologies, Ltd.
++ * All rights reserved.
++ */
++
++#ifndef	_LINUXKPI_LINUX_SWAB_H_
++#define	_LINUXKPI_LINUX_SWAB_H_
++
++#define	swab16(x)	bswap16(x)
++#define	swab32(x)	bswap32(x)
++#define	swab64(x)	bswap64(x)
++
++#endif /* _LINUXKPI_LINUX_SWAB_H_ */
+diff --git a/sys/compat/linuxkpi/common/include/linux/sysfs.h b/sys/compat/linuxkpi/common/include/linux/sysfs.h
+index e21498c41617e9014088adeae271eaf85a7fd946..ef71aa69f46a95cbabfd258b2470e72e7260f8fa 100644
+--- a/sys/compat/linuxkpi/common/include/linux/sysfs.h
++++ b/sys/compat/linuxkpi/common/include/linux/sysfs.h
+@@ -46,10 +46,24 @@ struct sysfs_ops {
+ struct bin_attribute {
+ 	struct attribute	attr;
+ 	size_t			size;
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	ssize_t (*read)(struct linux_file *, struct kobject *,
++			const struct bin_attribute *, char *, loff_t, size_t);
++#else
+ 	ssize_t (*read)(struct linux_file *, struct kobject *,
+ 			struct bin_attribute *, char *, loff_t, size_t);
++#endif
++	ssize_t (*read_new)(struct linux_file *, struct kobject *,
++			    const struct bin_attribute *, char *, loff_t, size_t);
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	ssize_t (*write)(struct linux_file *, struct kobject *,
++			 const struct bin_attribute *, char *, loff_t, size_t);
++#else
+ 	ssize_t (*write)(struct linux_file *, struct kobject *,
+ 			 struct bin_attribute *, char *, loff_t, size_t);
++#endif
++	ssize_t (*write_new)(struct linux_file *, struct kobject *,
++			     const struct bin_attribute *, char *, loff_t, size_t);
+ };
+ 
+ struct attribute_group {
+@@ -57,7 +71,17 @@ struct attribute_group {
+ 	mode_t			(*is_visible)(struct kobject *,
+ 				    struct attribute *, int);
+ 	struct attribute	**attrs;
+-	struct bin_attribute	**bin_attrs;
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	union {
++		const struct bin_attribute	*const *bin_attrs;
++		const struct bin_attribute	*const *bin_attrs_new;
++	};
++#else
++	union {
++		struct bin_attribute		**bin_attrs;
++		const struct bin_attribute	*const *bin_attrs_new;
++	};
++#endif
+ };
+ 
+ #define	__ATTR(_name, _mode, _show, _store) {				\
+@@ -85,22 +109,46 @@ struct attribute_group {
+ 		NULL,							\
+ 	}
+ 
++#if defined(LINUXKPI_VERSION) && (LINUXKPI_VERSION < 61600)
++typedef ssize_t __sysfs_bin_rw_handler_new(struct linux_file *,		\
++    struct kobject *, const struct bin_attribute *, char *,		\
++    loff_t, size_t);
++#endif
++
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
+ #define	__BIN_ATTR(_name, _mode, _read, _write, _size) {		\
+ 	.attr = { .name = __stringify(_name), .mode = _mode },		\
+-	.read = _read, .write  = _write, .size = _size,			\
+-}
+-#define	__BIN_ATTR_RO(_name, _size) {					\
+-	.attr = { .name = __stringify(_name), .mode = 0444 },		\
+-	.read = _name##_read, .size = _size,				\
+-}
+-#define	__BIN_ATTR_WO(_name, _size) {					\
+-	.attr = { .name = __stringify(_name), .mode = 0200 },		\
+-	.write = _name##_write, .size = _size,				\
++	.read = _read,							\
++	.write = _write,						\
++	.size = _size,							\
+ }
+-#define	__BIN_ATTR_WR(_name, _size) {					\
+-	.attr = { .name = __stringify(_name), .mode = 0644 },		\
+-	.read = _name##_read, .write = _name##_write, .size = _size,	\
++#else
++#define	__BIN_ATTR(_name, _mode, _read, _write, _size) {		\
++	.attr = { .name = __stringify(_name), .mode = _mode },		\
++	.read = _Generic(_read,						\
++	    __sysfs_bin_rw_handler_new *: NULL,				\
++	    default: _read),						\
++	.read_new = _Generic(_read,					\
++	    __sysfs_bin_rw_handler_new *: _read,			\
++	    default: NULL),						\
++	.write  = _Generic(_write,					\
++	    __sysfs_bin_rw_handler_new *: NULL,				\
++	    default: _write),						\
++	.write_new = _Generic(_write,					\
++	    __sysfs_bin_rw_handler_new *: _write,			\
++	    default: NULL),						\
++	.size = _size,							\
+ }
++#endif
++
++#define	__BIN_ATTR_RO(_name, _size)					\
++	__BIN_ATTR(_name, 0444, _name##_read, NULL, _size)
++
++#define	__BIN_ATTR_WO(_name, _size)					\
++	__BIN_ATTR(_name, 0200, NULL, _name##_write, _size)
++
++#define	__BIN_ATTR_RW(_name, _size)					\
++	__BIN_ATTR(_name, 0644, _name##_read, _name##_write, _size)
+ 
+ #define	BIN_ATTR(_name, _mode, _read, _write, _size) \
+ struct bin_attribute bin_attr_##_name = \
+@@ -114,9 +162,9 @@ struct bin_attribute bin_attr_##_name = \
+ struct bin_attribute bin_attr_##_name = \
+     __BIN_ATTR_WO(_name, _size);
+ 
+-#define	BIN_ATTR_WR(_name, _size) \
++#define	BIN_ATTR_RW(_name, _size) \
+ struct bin_attribute bin_attr_##_name = \
+-    __BIN_ATTR_WR(_name, _size);
++    __BIN_ATTR_RW(_name, _size);
+ 
+ /*
+  * Handle our generic '\0' terminated 'C' string.
+@@ -275,10 +323,27 @@ sysctl_handle_bin_attr(SYSCTL_HANDLER_ARGS)
+ 	if (buf == NULL)
+ 		return (ENOMEM);
+ 
+-	if (attr->read) {
+-		len = attr->read(
+-		    NULL, /* <-- struct file, unimplemented */
+-		    kobj, attr, buf, req->oldidx, PAGE_SIZE);
++	if ((attr->attr.mode & 0400) != 0 &&
++	    attr->read == NULL && attr->read_new == NULL) {
++		error = EIO;
++		goto out;
++	}
++	if ((attr->attr.mode & 0600) != 0 &&
++	    attr->write == NULL && attr->write_new == NULL) {
++		error = EIO;
++		goto out;
++	}
++
++	if (attr->read_new != NULL || attr->read != NULL) {
++		if (attr->read_new != NULL) {
++			len = attr->read_new(
++					NULL /* struct file, unimplemented */,
++					kobj, attr, buf, req->oldidx, PAGE_SIZE);
++		} else {
++			len = attr->read(
++					NULL /* struct file, unimplemented */,
++					kobj, attr, buf, req->oldidx, PAGE_SIZE);
++		}
+ 		if (len < 0) {
+ 			error = -len;
+ 			if (error != EIO)
+@@ -287,14 +352,22 @@ sysctl_handle_bin_attr(SYSCTL_HANDLER_ARGS)
+ 	}
+ 
+ 	error = sysctl_handle_opaque(oidp, buf, PAGE_SIZE, req);
+-	if (error != 0 || req->newptr == NULL || attr->write == NULL)
++	if (error != 0 || req->newptr == NULL)
+ 		goto out;
+ 
+-	len = attr->write(
+-	    NULL, /* <-- struct file, unimplemented */
+-	    kobj, attr, buf, req->newidx, req->newlen);
+-	if (len < 0)
+-		error = -len;
++	if (attr->write_new != NULL || attr->write != NULL) {
++		if (attr->write_new != NULL) {
++			len = attr->write_new(
++					NULL /* struct file, unimplemented */,
++					kobj, attr, buf, req->newidx, req->newlen);
++		} else {
++			len = attr->write(
++					NULL /* struct file, unimplemented */,
++					kobj, attr, buf, req->newidx, req->newlen);
++		}
++		if (len < 0)
++			error = -len;
++	}
+ out:
+ 	free_page((unsigned long)buf);
+ 
+@@ -371,18 +444,43 @@ sysfs_remove_files(struct kobject *kobj, const struct attribute * const *attrs)
+ }
+ 
+ static inline int
+-sysfs_create_group(struct kobject *kobj, const struct attribute_group *grp)
++sysfs_internal_create_group(struct kobject *kobj, int update, const struct attribute_group *grp)
+ {
+ 	struct attribute **attr;
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	const struct bin_attribute *const *bin_attr;
++#else
+ 	struct bin_attribute **bin_attr;
++#endif
+ 	struct sysctl_oid *oidp;
+ 
++	if (kobj == NULL || (!update && kobj->oidp == NULL))
++		return (-EINVAL);
++
++	if (update && kobj->oidp == NULL)
++		return (-EINVAL);
++
++	if (grp->attrs == NULL && grp->bin_attrs == NULL)
++		return (0);
++
+ 	/* Don't create the group node if grp->name is undefined. */
+-	if (grp->name)
++	if (grp->name) {
++		if (update) {
++			/*
++			 * When the caller wants to update a group, we try to
++			 * delete the existing one, if any. If there were no
++			 * groups, we ignore the error. In all cases, the group
++			 * is recreated later.
++			 */
++			sysctl_remove_name(kobj->oidp, grp->name, 1, 1);
++		}
++
+ 		oidp = SYSCTL_ADD_NODE(NULL, SYSCTL_CHILDREN(kobj->oidp),
+ 		    OID_AUTO, grp->name, CTLFLAG_RD|CTLFLAG_MPSAFE, NULL, grp->name);
+-	else
++	} else {
+ 		oidp = kobj->oidp;
++	}
++
+ 	for (attr = grp->attrs; attr != NULL && *attr != NULL; attr++) {
+ 		SYSCTL_ADD_OID(NULL, SYSCTL_CHILDREN(oidp), OID_AUTO,
+ 		    (*attr)->name, CTLTYPE_STRING|CTLFLAG_RW|CTLFLAG_MPSAFE,
+@@ -400,11 +498,27 @@ sysfs_create_group(struct kobject *kobj, const struct attribute_group *grp)
+ 	return (0);
+ }
+ 
++static inline int
++sysfs_create_group(struct kobject *kobj, const struct attribute_group *grp)
++{
++	return (sysfs_internal_create_group(kobj, 0, grp));
++}
++
++static inline int
++sysfs_update_group(struct kobject *kobj, const struct attribute_group *grp)
++{
++	return (sysfs_internal_create_group(kobj, 1, grp));
++}
++
+ static inline void
+ sysfs_remove_group(struct kobject *kobj, const struct attribute_group *grp)
+ {
+ 	struct attribute **attr;
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	const struct bin_attribute *const *bin_attr;
++#else
+ 	struct bin_attribute **bin_attr;
++#endif
+ 
+ 	if (kobj->oidp == NULL)
+ 		return;
+@@ -460,7 +574,11 @@ static inline void
+ sysfs_unmerge_group(struct kobject *kobj, const struct attribute_group *grp)
+ {
+ 	struct attribute **attr;
++#if !defined(LINUXKPI_VERSION) || (LINUXKPI_VERSION >= 61600)
++	const struct bin_attribute *const *bin_attr;
++#else
+ 	struct bin_attribute **bin_attr;
++#endif
+ 	struct sysctl_oid *oidp;
+ 
+ 	SYSCTL_FOREACH(oidp, SYSCTL_CHILDREN(kobj->oidp)) {
+diff --git a/sys/compat/linuxkpi/common/src/linux_device.c b/sys/compat/linuxkpi/common/src/linux_device.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d57bf1f19733b34f5e715c5a7c92ef91eb3d4609
+--- /dev/null
++++ b/sys/compat/linuxkpi/common/src/linux_device.c
+@@ -0,0 +1,51 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2026 The FreeBSD Foundation
++ */
++
++#include <sys/param.h>
++#include <sys/bus.h>
++
++#include <linux/device.h>
++
++int
++linuxkpi_device_for_each_child(struct device *parent, void *data,
++    device_iter_t fn)
++{
++#ifdef __notyet__
++	int ret, bsddevcount;
++	device_t *bsddevlist, bsddev;
++	struct device *dev;
++
++	if (parent == NULL || !device_has_children(parent))
++		return (0);
++
++	bus_topo_lock();
++
++	ret = device_get_children(parent, &bsddevlist, &bsddevcount);
++	if (ret != 0) {
++		bus_topo_unlock();
++		return (-ret);
++	}
++
++	for (i = 0; i < bsddevcount; ++i) {
++		/*
++		 * TODO: How to get a Linux `struct device` from a FreeBSD
++		 * `device_t`?
++		 */
++		dev = device_get_softc(bsddevlist[i]); /* TODO: fake */
++		ret = fn(dev, data);
++		if (ret != 0)
++			break;
++	}
++
++	bus_topo_unlock();
++
++	free(devlist, M_TEMP);
++
++	return (ret);
++#else
++	return (0);
++#endif
++}
+diff --git a/sys/compat/linuxkpi/dummy/include/kunit/visibility.h b/sys/compat/linuxkpi/dummy/include/kunit/visibility.h
+deleted file mode 100644
+index e69de29bb2d1d6434b8b29ae775ad8c2e48c5391..0000000000000000000000000000000000000000
+diff --git a/sys/compat/linuxkpi/dummy/include/linux/property.h b/sys/compat/linuxkpi/dummy/include/linux/property.h
+deleted file mode 100644
+index e69de29bb2d1d6434b8b29ae775ad8c2e48c5391..0000000000000000000000000000000000000000
+diff --git a/sys/conf/files b/sys/conf/files
+index c4c8e9dde7f218f148ddcd5167f5d2dfcb247688..ba2851e7e74e0a43565359b9999229c86dc00e67 100644
+--- a/sys/conf/files
++++ b/sys/conf/files
+@@ -4770,6 +4770,8 @@ compat/linuxkpi/common/src/linux_compat.c	optional compat_linuxkpi \
+ 	compile-with "${LINUXKPI_C}"
+ compat/linuxkpi/common/src/linux_current.c	optional compat_linuxkpi \
+ 	compile-with "${LINUXKPI_C}"
++compat/linuxkpi/common/src/linux_device.c	optional compat_linuxkpi \
++	compile-with "${LINUXKPI_C}"
+ compat/linuxkpi/common/src/linux_devres.c	optional compat_linuxkpi \
+ 	compile-with "${LINUXKPI_C}"
+ compat/linuxkpi/common/src/linux_dmi.c		optional compat_linuxkpi \
+diff --git a/sys/kern/subr_prf.c b/sys/kern/subr_prf.c
+index 35b5ee8ccdc805336406f0ab9e98c756210ed3cc..ba82357889e0aceb1efa833b49b2762ea3758e4b 100644
+--- a/sys/kern/subr_prf.c
++++ b/sys/kern/subr_prf.c
+@@ -680,6 +680,7 @@ kvprintf(char const *fmt, void (*func)(int, void*), void *arg, int radix, va_lis
+ 	char nbuf[MAXNBUF];
+ 	char *d;
+ 	const char *p, *percent, *q;
++	struct va_format *vaf;
+ 	u_char *up;
+ 	int ch, n, sign;
+ 	uintmax_t num;
+@@ -834,11 +835,35 @@ reswitch:	switch (ch = (u_char)*fmt++) {
+ 			base = 8;
+ 			goto handle_nosign;
+ 		case 'p':
+-			base = 16;
+-			sharpflag = (width == 0);
+-			sign = 0;
+-			num = (uintptr_t)va_arg(ap, void *);
+-			goto number;
++			switch (*fmt) {
++			case 'V':
++				fmt++;
++
++				vaf = va_arg(ap, struct va_format *);
++				if (vaf == NULL) {
++					p = "(null)";
++					n = strlen(p);
++					while (n--)
++						PCHAR(*p++);
++					break;
++				}
++
++				if (func) {
++					retval += kvprintf(vaf->fmt, func, arg, radix,
++					    *vaf->va);
++				} else {
++					retval += kvprintf(vaf->fmt, NULL, d, radix,
++					    *vaf->va);
++				}
++				break;
++			default:
++				base = 16;
++				sharpflag = (width == 0);
++				sign = 0;
++				num = (uintptr_t)va_arg(ap, void *);
++				goto number;
++			}
++			break;
+ 		case 'q':
+ 			qflag = 1;
+ 			goto reswitch;
+diff --git a/sys/modules/linuxkpi/Makefile b/sys/modules/linuxkpi/Makefile
+index 5df908fe5edd785b4e505c9336f9ea2265eba922..0bcab19a805abbf77b78a4b3ff34e50cb872d22f 100644
+--- a/sys/modules/linuxkpi/Makefile
++++ b/sys/modules/linuxkpi/Makefile
+@@ -3,6 +3,7 @@
+ KMOD=	linuxkpi
+ SRCS=	linux_compat.c \
+ 	linux_current.c \
++	linux_device.c \
+ 	linux_devres.c \
+ 	linux_dmi.c \
+ 	linux_domain.c \
+diff --git a/sys/sys/systm.h b/sys/sys/systm.h
+index ccc542bed30969c0d73f77d158f5a890c74c93db..fe9610fbd360a3dd9093943471872601e2958956 100644
+--- a/sys/sys/systm.h
++++ b/sys/sys/systm.h
+@@ -250,6 +250,11 @@ void	hexdump(const void *ptr, int length, const char *hdr, int flags);
+ #define	HD_OMIT_HEX	(1 << 17)
+ #define	HD_OMIT_CHARS	(1 << 18)
+ 
++struct va_format {
++	const char	*fmt;
++	__va_list	*va;
++};
++
+ #define ovbcopy(f, t, l) bcopy((f), (t), (l))
+ void	explicit_bzero(void * _Nonnull, size_t);
+ 
