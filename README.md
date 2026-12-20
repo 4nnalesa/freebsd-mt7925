@@ -2,6 +2,14 @@
 
 在 FreeBSD 16.0-CURRENT/amd64 上启用 MediaTek MT7925（`14c3:7925`）。这里保存的是相对指定 FreeBSD 版本的补丁，不包含完整源码、固件或无线网络配置。部分补丁仍在评审中，不是官方支持声明。
 
+## 先检查显卡模块：不要混用 LinuxKPI ABI
+
+本补丁集通过 D58498 启用了 `PAGE_IS_LKPI_PAGE`。旧内核把 Linux `struct page` 当作 FreeBSD `struct vm_page`；这里的 `struct page` 首字段则是指向 `vm_page` 的指针。旧版 `amdgpu.ko` 可能仍能加载，但会从错误的地址读取物理页信息。**只替换内核和无线模块，继续使用 `/boot/modules` 中按旧布局编译的 DRM 模块，可能导致启动崩溃。**
+
+- 在干净目录里用同一份 `SYSDIR`、`SRCTOP` 和 `KERNBUILDDIR` 重编 `drm-kmod`，将 `amdgpu.ko`、`drm.ko`、`ttm.ko` 和 `dmabuf.ko` 放在测试内核的私有模块目录，保留该内核自己的 `linuxkpi_video.ko`。对该目录的**绝对路径**运行 `kldxref`。不要覆盖正常启动环境的 `/boot/modules`。
+- 首次在单用户模式下只测试 Wi-Fi，先确认 `kern.bootfile`、`kern.module_path` 和 `kldstat`，避免通过 `kld_list` 或 `devmatch` 自动加载旧的显卡模块。确认启动过程正常前勿设置为默认内核。
+- 实测一次混用时，AMDGPU 报 `Failed to DMA MAP the dummy page`；随后 ZFS `arc_read_done()` 访问无效回调指针，此时无线模块尚未加载。尚不能据此认定内存破坏的来源。匹配的四个 DRM 模块已在无显卡直通的 QEMU 中通过加载测试，不代表真实显卡初始化已验证。
+
 ## 复现
 
 在仓库根目录用 `/bin/sh` 执行。需要本地 `/usr/src` 包含指定提交；没有该提交时先从 FreeBSD 官方仓库获取。用独立 worktree 和对象目录，不在运行中的系统上安装内核。
