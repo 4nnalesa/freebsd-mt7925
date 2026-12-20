@@ -2,6 +2,8 @@
 
 在 FreeBSD 16.0-CURRENT/amd64 上启用 MediaTek MT7925（`14c3:7925`）。这里保存的是相对指定 FreeBSD 版本的补丁，不包含完整源码、固件或无线网络配置。部分补丁仍在评审中，不是官方支持声明。
 
+完整源码：[4nnalesa/freebsd-src 的 mt7925 分支](https://github.com/4nnalesa/freebsd-src/tree/mt7925)。该分支已含三组基础补丁及单独的 [amd64 DMA32 实验提交](https://github.com/4nnalesa/freebsd-src/commit/769e6369ef64f0ed461f3d2247cc9872328434d1)，不要在该分支重复应用补丁。若只需驱动和 LinuxKPI 改动、不想改变全系统内存分配策略，可使用其父提交 [9af7781f8675](https://github.com/4nnalesa/freebsd-src/commit/9af7781f86757a403ce9c326c5b1ba212209243e)。
+
 ## 先检查显卡模块：不要混用 LinuxKPI ABI
 
 本补丁集通过 D58498 启用了 `PAGE_IS_LKPI_PAGE`。旧内核把 Linux `struct page` 当作 FreeBSD `struct vm_page`；这里的 `struct page` 首字段则是指向 `vm_page` 的指针。旧版 `amdgpu.ko` 可能仍能加载，但会从错误的地址读取物理页信息。**只替换内核和无线模块，继续使用 `/boot/modules` 中按旧布局编译的 DRM 模块，可能导致启动崩溃。**
@@ -82,31 +84,33 @@ MT7925 PCIe 使用 32 位 DMA，4096 字节的固件块加 64 字节预留区会
 
 可在本地 loader 提示符一次性设置 `set compat.linuxkpi.80211.hw_crypto=1`，保留 `skb.mem_limit=1` 并启动匹配的测试内核。本机重启后可以联网，`ifconfig` 显示 `ampdu`，不再持续拒绝接收聚合，但仍有吞吐量低和桌面卡顿的问题。如关联或传输失败，重启恢复原设置。最好用同一局域网有线服务器的 `iperf3 -c <server> -R` 对照。
 
-## 可选的性能实验（不属于上面的三组补丁）
+## PCIe 节能与 DMA32 实验
 
-`experiments/` 的补丁仅用于诊断，**不在默认复现流程中**。在完成三组补丁的树校验后、构建前按需用 `git apply` 应用。测试机为 64 GiB amd64。下列两项都已在真机启动，未设为默认值。
+MT7925 PCIe 驱动自带 ASPM 开关。可在 loader 提示符一次性执行 `set compat.linuxkpi.mt7925_pci_disable_aspm=1`，在设备初始化前关闭该链路的 ASPM。用 `pciconf -lc` 检查 MT7925 的实际链路状态。此设置可能增加空闲功耗，并非所有机器都需要。
 
-- `mt7925-pm.patch`：增加只在注册网卡时读取的 `compat.linuxkpi.mt7925_disable_runtime_pm` 和 `compat.linuxkpi.mt7925_disable_deep_sleep`。均默认为 0。已有的 `compat.linuxkpi.mt7925_pci_disable_aspm` 也需要在设备探测前设置。一次只改变一个变量便于定位；同时设为 1 仅做组合筛查。
-- `dma32-list.patch`：仅供独立对照内核。把 amd64 在 4 GiB 以上建立单独 DMA32 空闲队列所需的高地址内存门槛从 64 GiB 降到 4 GiB。**影响整机物理内存分配策略，并非限制总内存或只影响 MT7925。** 保持上述电源参数为 0 做第一轮对照。用 `sysctl vm.phys_free` 检查实际队列。
+本机保留驱动默认的 Runtime PM 和 Deep Sleep。禁止 Deep Sleep 只会请求固件 `KeepFullPwr 1`，并不保证吞吐量提高。已移除用于单独切换这两项的实验补丁；不需要额外的 PM 开关。
+
+- `experiments/dma32-list.patch` 不属于三组基础补丁。它把 amd64 建立独立 DMA32 空闲队列所需的 4 GiB 以上物理内存门槛从 64 GiB 降到 4 GiB。**影响整机物理内存分配策略，并非限制总内存或只影响 MT7925。** 用 `sysctl vm.phys_free` 检查实际队列。
 - 原版分配策略下，下载时采样到 MT76 RX 的 `linux_alloc_pages`、TX 的 `contigmalloc` 都进入连续页查找；Wayland 合成器在 `linux_file_close` 等待 RCU。独立测试窗口有超过 500 ms 的呈现间隔，屏幕扫描计数仍为 180 Hz。其他接口同一镜像的短测未复现该卡顿，线路不同，不是局域网吞吐对照。
 - QEMU 8 GiB 单内存域、人工制造 2048 个高地址单页空洞，512 次 DMA32 页分配/释放共耗时 2406 → 340 µs；SKB 测试 14184 → 14369 µs。仅是一次微基准，不代表真实无线性能。两套内核均通过 ZFS、七个 drm-kmod 模块以及 `if_mt7925` 的加载测试，没有直通 GPU 或网卡。
 
-### 真机结果与复现 B 组
+### 真机结果与复现源码分支
 
 A（默认策略）和 B（独立 DMA32 队列）在 HT 连接上的完整 12 MiB 下载分别为 30.88–35.41 和 35.71 Mbps，均无超过 25 ms 的呈现间隔。B 另一次测试在断线重连及换频期间超时，不纳入速率对比。
 
-随后在 5 GHz、信道 157（5785 MHz）、802.11ac、80 MHz 下复测。两组均启用 `compat.linuxkpi.skb.mem_limit=1` 和 `compat.linuxkpi.80211.hw_crypto=1`，从同一公网镜像并行下载 4 × 3 MiB，统计含连接建立时间的总速率。网关 ping 包含下载结束后的时间，帧间隔来自 Wayland 测试窗口，不是显示器扫描周期。
+随后在 5 GHz、信道 157（5785 MHz）、802.11ac、80 MHz 下复测。三组均启用 `compat.linuxkpi.skb.mem_limit=1` 和 `compat.linuxkpi.80211.hw_crypto=1`，从同一公网镜像并行下载 4 × 3 MiB，统计含连接建立时间的总速率。网关 ping 包含下载结束后的时间，帧间隔来自 Wayland 测试窗口，不是显示器扫描周期。
 
 | 组别 | 物理空闲队列数 | 下载 | 网关应答 | 最长呈现间隔 | 超过 25 ms |
 |---|---:|---:|---:|---:|---:|
 | B：独立 DMA32 队列，默认电源管理 | 3 | 37.72 Mbps | 134/134 | 17.57 ms | 0 |
 | C：默认分配策略，关闭 Runtime PM、Deep Sleep 和 PCIe ASPM | 2 | 78.28 Mbps | 133/134 | 17.56 ms | 0 |
+| D：独立 DMA32 队列，仅关闭 PCIe ASPM | 3 | 94.55 Mbps | 134/134 | 17.62 ms | 0 |
 
-这两次短测均未复现此前的长帧。B 和 C 同时改变了分配策略和电源管理，且公网速率有波动，不能据此判断某一项修改的提速效果。仍需相同频段、相同电源设置下的 A/B 长时间对照。
+以上真机数据来自保留实验开关的构建；B、D 均未禁用 Runtime PM 或 Deep Sleep，C 仅作历史对照。公网短测不能证明关闭 Deep Sleep 导致降速，也不是局域网速率上限。移除实验开关后，使用匹配的 DMA32 内核和原始电源管理逻辑的驱动，在 QEMU 中验证了模块加载及 ASPM 参数读取，尚未对该组合重新进行真机吞吐测试。
 
-要复现 B 的源码，在上面“复现”步骤通过 `40e23f…` 树校验后、生成内核配置前执行以下命令。保留三个 `disable_*` 参数的默认值 0，另行构建并安装到独立测试目录。
+要从补丁仓库复现 `mt7925` 分支的源码树，在上面“复现”步骤通过 `40e23f…` 树校验后、生成内核配置前执行：
 
 ```sh
-git apply --index --whitespace=error "$repo/experiments/mt7925-pm.patch" "$repo/experiments/dma32-list.patch"
-test "$(git write-tree)" = 5910414c2700a8f2274c39de1ba6e7c501042157
+git apply --index --whitespace=error "$repo/experiments/dma32-list.patch"
+test "$(git write-tree)" = 73ec93cf3cc24aa62a4c24cbe06f9bd2fe6f5139
 ```
