@@ -32,6 +32,24 @@ printf 'Kernel and modules: %s/stage/boot/kernel\n' "$work"
 
 在测试机中使用同一次构建的内核和模块。补丁涉及 LinuxKPI 和 net80211 数据结构，不要单独把 `.ko` 混装到其他内核。安装与 MT7925 匹配的固件后，在根文件系统可用时运行 `kldload if_mt7925`，用 `sysctl net.wlan.devices` 查设备名。
 
+## 固件已读到，但出现 `Failed to send patch`
+
+如果日志中已有 `successfully loaded firmware image` 和补丁的 `HW/SW Version`，说明文件已被读取，报错发生在向设备发送补丁时。对内存超过 4 GiB 的机器，可先在启动菜单选好测试内核，进入 loader 提示符做一次性测试：
+
+```text
+set compat.linuxkpi.skb.mem_limit=1
+boot
+```
+
+此参数限制 LinuxKPI 的 SKB 数据缓冲区使用低 4 GiB 物理地址，不限制整机内存。它是启动参数，不支持启动后用 `sysctl` 改写。验证有效后可在 `/boot/loader.conf.local` 中加 `compat.linuxkpi.skb.mem_limit="1"`；它会影响其他使用 LinuxKPI SKB 的驱动。
+
+```sh
+sysctl kern.bootfile compat.linuxkpi.skb.mem_limit compat.linuxkpi.lkpi_pci_nseg1_fail net.wlan.devices
+dmesg | grep -Ei 'mt7925|mt76|_bus_dmamap_load_phys'
+```
+
+MT7925 PCIe 使用 32 位 DMA，4096 字节的固件块加 64 字节预留区会跨页。测试内核在 8 GiB 双内存域 QEMU 中用 `mt76_mcu_msg_alloc()` 和 `dma_map_single()` 做映射测试：默认设置时 64 次中 32 次分配在 4 GiB 以上，32 次映射失败；设为 `1` 后 64 次全部成功。该实验不包含真实网卡传输，不能代替宿主机验证。`lkpi_pci_nseg1_fail` 是全局累计值，不只统计此网卡。
+
 ## 补丁来源与范围
 
 1. `01-dumbbell-linuxkpi.patch`：合入 [dumbbell 的 drm-related-linuxkpi-changes](https://github.com/dumbbell/freebsd-src/commit/886a1217d0ce92a70811449ac99164e5b39d9c07) 后相对 [FreeBSD main](https://github.com/freebsd/freebsd-src/commit/a4d7550177677ad6ca6b3213656e9efd2b616c39) 的差异。不需要再次合并该分支。
@@ -44,7 +62,7 @@ printf 'Kernel and modules: %s/stage/boot/kernel\n' "$work"
 
 ## 2026-12-20 测试
 
-- bhyve，2 vCPU、3 GiB，PCIe 真卡直通，`wifi-firmware-mt76-kmod-mt7925-20260410`。测试内核源码提交 `9af7781f8675`，未在宿主机安装。
+- bhyve，2 vCPU、3 GiB，PCIe 真卡直通，`wifi-firmware-mt76-kmod-mt7925-20260410`。测试内核源码提交 `9af7781f8675`，以下为虚拟机直通测试结果。
 - 能加载两份固件、注册 `mt79250`、创建 `wlan0`。修复前能连接，但断开时 `idr_remove` 和 `idr_get_next` 触发了临时保护。
 - 修复后：5 GHz 信道 157，802.11ac，WPA2-PSK/CCMP；收到 DHCPACK。首次连接和两次断开重连后，网关 ping 分别为 10/10、5/5、5/5。最后销毁接口并正常关机，未见 IDR 报错或 panic。
 - 仅验证短时单链路连接。未验证 Wi-Fi 7/MLO、休眠恢复、长时间负载、其他硬件或 DRM 模块兼容性。补丁沿用对应上游文件的许可。
