@@ -8,7 +8,7 @@
 
 - 在干净目录里用同一份 `SYSDIR`、`SRCTOP` 和 `KERNBUILDDIR` 重编 `drm-kmod`，将 `amdgpu.ko`、`drm.ko`、`ttm.ko` 和 `dmabuf.ko` 放在测试内核的私有模块目录，保留该内核自己的 `linuxkpi_video.ko`。对该目录的**绝对路径**运行 `kldxref`。不要覆盖正常启动环境的 `/boot/modules`。
 - 首次在单用户模式下只测试 Wi-Fi，先确认 `kern.bootfile`、`kern.module_path` 和 `kldstat`，避免通过 `kld_list` 或 `devmatch` 自动加载旧的显卡模块。确认启动过程正常前勿设置为默认内核。
-- 实测一次混用时，AMDGPU 报 `Failed to DMA MAP the dummy page`；随后 ZFS `arc_read_done()` 访问无效回调指针，此时无线模块尚未加载。尚不能据此认定内存破坏的来源。匹配的四个 DRM 模块已在无显卡直通的 QEMU 中通过加载测试，不代表真实显卡初始化已验证。
+- 实测一次混用时，AMDGPU 报 `Failed to DMA MAP the dummy page`；随后 ZFS `arc_read_done()` 访问无效回调指针，此时无线模块尚未加载。尚不能据此认定内存破坏的来源。重编四个 DRM 模块后，先在 QEMU 中验证模块加载，再在同一台宿主机上确认 AMDGPU 初始化和 MT7925 联网成功。
 
 ## 复现
 
@@ -73,4 +73,11 @@ MT7925 PCIe 使用 32 位 DMA，4096 字节的固件块加 64 字节预留区会
 - bhyve，2 vCPU、3 GiB，PCIe 真卡直通，`wifi-firmware-mt76-kmod-mt7925-20260410`。测试内核源码提交 `9af7781f8675`，以下为虚拟机直通测试结果。
 - 能加载两份固件、注册 `mt79250`、创建 `wlan0`。修复前能连接，但断开时 `idr_remove` 和 `idr_get_next` 触发了临时保护。
 - 修复后：5 GHz 信道 157，802.11ac，WPA2-PSK/CCMP；收到 DHCPACK。首次连接和两次断开重连后，网关 ping 分别为 10/10、5/5、5/5。最后销毁接口并正常关机，未见 IDR 报错或 panic。
-- 仅验证短时单链路连接。未验证 Wi-Fi 7/MLO、休眠恢复、长时间负载、其他硬件或 DRM 模块兼容性。补丁沿用对应上游文件的许可。
+- 宿主机原生启动（64 GiB）：`kernel.mt7925-test` 使用同一内核、匹配的四个 DRM 模块和 `compat.linuxkpi.skb.mem_limit=1`。AMDGPU 初始化成功，MT7925 加载两份固件，默认路由走 `wlan0`，`lkpi_pci_nseg1_fail=0`。5 GHz、802.11ac、80 MHz、WPA2，网关 ping（1400 字节和默认负载）合计 40/40。未测实际吞吐量。
+- 仅验证短时单链路连接。未验证 Wi-Fi 7/MLO、休眠恢复、长时间负载或其他硬件。补丁沿用对应上游文件的许可。
+
+## 下载慢时检查接收聚合
+
+本机 `compat.linuxkpi.80211.hw_crypto=0` 时，`ifconfig -v wlan0` 显示 `ampdutx -ampdurx`，`wlanstat -i wlan0` 中 `ADDBA requests rejected 'cuz A-MPDU rx is disabled` 持续增加。此版本 `linux_80211.c` 在关闭硬件加密且设备声明 A-MPDU 卸载时会禁用接收聚合。显示的发送速率不代表下载吞吐量。
+
+可在本地 loader 提示符一次性设置 `set compat.linuxkpi.80211.hw_crypto=1`，保留 `skb.mem_limit=1` 并启动匹配的测试内核。此设置尚未在本机验证；如关联或传输失败，重启恢复原设置。对照同一局域网有线服务器的 `iperf3 -c <server> -R`，并检查接收聚合开关和拒绝计数增量。
