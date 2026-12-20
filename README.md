@@ -80,4 +80,13 @@ MT7925 PCIe 使用 32 位 DMA，4096 字节的固件块加 64 字节预留区会
 
 本机 `compat.linuxkpi.80211.hw_crypto=0` 时，`ifconfig -v wlan0` 显示 `ampdutx -ampdurx`，`wlanstat -i wlan0` 中 `ADDBA requests rejected 'cuz A-MPDU rx is disabled` 持续增加。此版本 `linux_80211.c` 在关闭硬件加密且设备声明 A-MPDU 卸载时会禁用接收聚合。显示的发送速率不代表下载吞吐量。
 
-可在本地 loader 提示符一次性设置 `set compat.linuxkpi.80211.hw_crypto=1`，保留 `skb.mem_limit=1` 并启动匹配的测试内核。此设置尚未在本机验证；如关联或传输失败，重启恢复原设置。对照同一局域网有线服务器的 `iperf3 -c <server> -R`，并检查接收聚合开关和拒绝计数增量。
+可在本地 loader 提示符一次性设置 `set compat.linuxkpi.80211.hw_crypto=1`，保留 `skb.mem_limit=1` 并启动匹配的测试内核。本机重启后可以联网，`ifconfig` 显示 `ampdu`，不再持续拒绝接收聚合，但仍有吞吐量低和桌面卡顿的问题。如关联或传输失败，重启恢复原设置。最好用同一局域网有线服务器的 `iperf3 -c <server> -R` 对照。
+
+## 可选的性能实验（不属于上面的三组补丁）
+
+`experiments/` 的补丁仅用于诊断，**不在默认复现流程中**。在完成三组补丁的树校验后、构建前按需用 `git apply` 应用。测试机为 64 GiB amd64，尚未在真机验证下面的两个实验变量。
+
+- `mt7925-pm.patch`：增加只在注册网卡时读取的 `compat.linuxkpi.mt7925_disable_runtime_pm` 和 `compat.linuxkpi.mt7925_disable_deep_sleep`。均默认为 0。已有的 `compat.linuxkpi.mt7925_pci_disable_aspm` 也需要在设备探测前设置。一次只改变一个变量便于定位；同时设为 1 仅做组合筛查。
+- `dma32-list.patch`：仅供独立对照内核。把 amd64 在 4 GiB 以上建立单独 DMA32 空闲队列所需的高地址内存门槛从 64 GiB 降到 4 GiB。**影响整机物理内存分配策略，并非限制总内存或只影响 MT7925。** 保持上述电源参数为 0 做第一轮对照。用 `sysctl vm.phys_free` 检查实际队列。
+- 原版分配策略下，下载时采样到 MT76 RX 的 `linux_alloc_pages`、TX 的 `contigmalloc` 都进入连续页查找；Wayland 合成器在 `linux_file_close` 等待 RCU。独立测试窗口有超过 500 ms 的呈现间隔，屏幕扫描计数仍为 180 Hz。其他接口同一镜像的短测未复现该卡顿，线路不同，不是局域网吞吐对照。
+- QEMU 8 GiB 单内存域、人工制造 2048 个高地址单页空洞，512 次 DMA32 页分配/释放共耗时 2406 → 340 µs；SKB 测试 14184 → 14369 µs。仅是一次微基准，不代表真实无线性能。两套内核均通过 ZFS、七个 drm-kmod 模块以及 `if_mt7925` 的加载测试，没有直通 GPU 或网卡。
